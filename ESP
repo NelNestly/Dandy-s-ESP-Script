@@ -20,6 +20,13 @@ local ProcessedRazzleVine = {}
 local ProcessedIchorling = {}
 local ProcessedSpectatorGhosts = setmetatable({}, { __mode = "k" })
 local TextConnections = {}
+local ProcessedFakeCapsules = setmetatable({}, { __mode = "k" })
+local ProcessedBeakers = setmetatable({}, { __mode = "k" })
+local ProcessedSproutTendril = setmetatable({}, { __mode = "k" })
+local ProcessedPowerBox = setmetatable({}, { __mode = "k" })
+local ProcessedDecoys = setmetatable({}, { __mode = "k" })
+local SpecialHighlightWatchers = setmetatable({}, { __mode = "k" })
+local BrushaRefresh = setmetatable({}, { __mode = "k" })
 
 local PumpkinColor = Color3.fromRGB(251, 151, 62)
 local SpecialMonsterFillColor = Color3.fromRGB(253, 78, 78)
@@ -81,7 +88,15 @@ local FakeCapsuleColor = Color3.fromRGB(255, 255, 0)
 local FakeCapsuleOutlineColor = Color3.fromRGB(0, 0, 0)
 local FakeCapsuleFillTransparency = 0.5
 local FakeCapsuleOutlineTransparency = 0
-local ProcessedFakeCapsules = setmetatable({}, { __mode = "k" })
+
+local MedicalItemColor = Color3.fromRGB(120, 192, 254)
+local MedicalItemOutlineColor = Color3.fromRGB(255, 255, 255)
+
+local VeryRareItemColor = Color3.fromRGB(255, 141, 45)
+local VeryRareItemOutlineColor = Color3.fromRGB(255, 255, 255)
+
+local BrushaDebuffColor = Color3.fromRGB(99, 32, 147)
+local BrushaDebuffOutlineColor = Color3.fromRGB(255, 255, 255)
 
 local ICHOR_THRESHOLD = Vector3.new(6.218016147613525, 3.065999984741211, 3.065999984741211)
 
@@ -133,7 +148,7 @@ end
 local function normalizeMonsterName(name)
 	name = replaceBlott(tostring(name or "")):lower()
 	name = name:gsub("^%s+", ""):gsub("%s+$", "")
-	name = name:gsub("[%s_%-&]", "") -- agora também tira o &
+	name = name:gsub("[%s_%-&]", "")
 	local prev
 	repeat
 		prev = name
@@ -145,7 +160,6 @@ end
 local function isSpecialHighlightTarget(model)
 	if not model or not model:IsA("Model") then return false end
 	if model.Name == "Ornament" then return true end
-
 	local name = normalizeMonsterName(model.Name)
 	return name == "bobette" or name == "ginger"
 		or name == "coal" or name == "rudie" or name == "bluebobette"
@@ -216,23 +230,19 @@ local function isGeneratorCompleted(model)
 end
 
 local function isDualGen(model)
-	if not model or not model:IsA("Model") then return false end
-	return string.find(model.Name, "DualGen", 1, true) ~= nil
+	return model and model:IsA("Model") and string.find(model.Name, "DualGen", 1, true) ~= nil
 end
 
 local function isRazzleVine(model)
-	if not model or not model:IsA("Model") then return false end
-	return string.find(model.Name, "RazzleVine", 1, true) ~= nil
+	return model and model:IsA("Model") and string.find(model.Name, "RazzleVine", 1, true) ~= nil
 end
 
 local function isIchorling(model)
-	if not model or not model:IsA("Model") then return false end
-	return model.Name == "Ichorling"
+	return model and model:IsA("Model") and model.Name == "Ichorling"
 end
 
 local function isSproutTendril(model)
-	if not model or not model:IsA("Model") then return false end
-	return model.Name == "SproutTendril"
+	return model and model:IsA("Model") and model.Name == "SproutTendril"
 end
 
 local BeakerNames = {
@@ -242,7 +252,7 @@ local BeakerNames = {
 }
 
 local function isBeaker(model)
-	return model ~= nil and model:IsA("Model") and BeakerNames[model.Name] == true
+	return model and model:IsA("Model") and BeakerNames[model.Name] == true
 end
 
 local function isPowerBox(model)
@@ -267,22 +277,14 @@ local function hasConnie(model)
 	return connie and connie:IsA("BoolValue") and connie.Value == true
 end
 
-local MedicalItemColor = Color3.fromRGB(120, 192, 254)
-local MedicalItemOutlineColor = Color3.fromRGB(255, 255, 255)
-
-local VeryRareItemColor = Color3.fromRGB(255, 141, 45)
-local VeryRareItemOutlineColor = Color3.fromRGB(255, 255, 255)
-
 local ItemModuleRarityCache = {}
 
 local function findItemRarityInData(data, visited, depth)
 	if type(data) ~= "table" or depth > 10 or visited[data] then return nil end
 	visited[data] = true
-
 	if type(data.Rarity) == "string" and data.Rarity ~= "" then
 		return data.Rarity
 	end
-
 	for _, value in pairs(data) do
 		if type(value) == "table" then
 			local rarity = findItemRarityInData(value, visited, depth + 1)
@@ -295,16 +297,11 @@ end
 local function getItemModuleRarity(itemName)
 	if type(itemName) ~= "string" or itemName == "" then return nil end
 	if itemName == "HealthKit" or itemName == "Bandage" then return nil end
-
 	if ItemModuleRarityCache[itemName] ~= nil then
 		return ItemModuleRarityCache[itemName] or nil
 	end
-
 	local itemsFolder = ReplicatedStorage:FindFirstChild("ItemModules")
-	if not itemsFolder then
-		return nil
-	end
-
+	if not itemsFolder then return nil end
 	local wanted = tostring(itemName):lower():gsub("[%s_%-]", "")
 	for _, module in ipairs(itemsFolder:GetDescendants()) do
 		if module:IsA("ModuleScript") then
@@ -321,7 +318,6 @@ local function getItemModuleRarity(itemName)
 			end
 		end
 	end
-
 	return nil
 end
 
@@ -337,7 +333,7 @@ local function getItemRarity(model)
 end
 
 local function isVeryRareItem(model)
-	return model ~= nil and model:IsA("Model")
+	return model and model:IsA("Model")
 		and isInsideFolder(model, "Items")
 		and model.Name ~= "HealthKit"
 		and model.Name ~= "Bandage"
@@ -367,15 +363,10 @@ ReplicatedStorage.ChildAdded:Connect(function(child)
 end)
 
 local function isMedicalItem(model)
-	return model ~= nil and model:IsA("Model")
+	return model and model:IsA("Model")
 		and (model.Name == "Bandage" or model.Name == "HealthKit")
 		and isInsideFolder(model, "Items")
 end
-
-local BrushaDebuffColor = Color3.fromRGB(99, 32, 147)
-local BrushaDebuffOutlineColor = Color3.fromRGB(255, 255, 255)
-
-local BrushaRefresh = setmetatable({}, { __mode = "k" })
 
 local function isMachineOccupied(model)
 	local stats = model:FindFirstChild("Stats")
@@ -396,8 +387,8 @@ local function isBrushaDebuffed(model)
 	return model:GetAttribute("BrushaDebuffed") == true
 end
 
-local function findBrushaDebuffedModel(instance)
-	local current = instance
+local function findBrushaDebuffedModel(text)
+	local current = text
 	while current and current ~= Workspace do
 		if isBrushaDebuffed(current) then return current end
 		current = current.Parent
@@ -413,19 +404,13 @@ local function escapeRichText(value)
 end
 
 local function getGeneratorColor(model)
-	if isBrushaDebuffed(model) then
-		return BrushaDebuffColor
-	end
-	if hasConnie(model) then
-		return ConnieColor
-	end
+	if isBrushaDebuffed(model) then return BrushaDebuffColor end
+	if hasConnie(model) then return ConnieColor end
 	return GeneratorColor
 end
 
 local function getGeneratorOutlineColor(model)
-	if isBrushaDebuffed(model) then
-		return BrushaDebuffOutlineColor
-	end
+	if isBrushaDebuffed(model) then return BrushaDebuffOutlineColor end
 	return GeneratorOutlineColor
 end
 
@@ -443,15 +428,10 @@ end
 
 local function getMachineType(model)
 	if not model then return "Normal" end
-
 	local family = getMachineFamily(model)
-	if family == "QUAD" then
-		return "Quad Machine"
-	elseif family == "DUAL" then
-		return "Duo Machine"
-	elseif family ~= "" and family ~= "SINGLE" then
-		return family
-	end
+	if family == "QUAD" then return "Quad Machine"
+	elseif family == "DUAL" then return "Duo Machine"
+	elseif family ~= "" and family ~= "SINGLE" then return family end
 
 	local minigameType = model:GetAttribute("MinigameType")
 	if minigameType == nil then
@@ -461,19 +441,11 @@ local function getMachineType(model)
 		end
 	end
 	minigameType = tostring(minigameType or "")
-
 	local key = minigameType:lower()
-	if key == "circle" then
-		return "Circle"
-	elseif key == "movementtreadmill" then
-		return "Treadmill"
-	elseif key == "arcade" or key == "barnaby" then
-		return "Arcade"
-	end
-
-	if family == "SINGLE" or minigameType == "" then
-		return "Normal"
-	end
+	if key == "circle" then return "Circle"
+	elseif key == "movementtreadmill" then return "Treadmill"
+	elseif key == "arcade" or key == "barnaby" then return "Arcade" end
+	if family == "SINGLE" or minigameType == "" then return "Normal" end
 	return minigameType
 end
 
@@ -481,19 +453,14 @@ local function getMachineText(model, machineType)
 	local stats = model:FindFirstChild("Stats")
 	local progress = 0
 	local occupied = "Nobody"
-
 	if stats then
 		local currentAmount = stats:FindFirstChild("CurrentAmount")
 		local requiredAmount = stats:FindFirstChild("RequiredAmount")
-
 		local currentIsNumber = currentAmount and (currentAmount:IsA("NumberValue") or currentAmount:IsA("IntValue"))
 		local requiredIsNumber = requiredAmount and (requiredAmount:IsA("NumberValue") or requiredAmount:IsA("IntValue"))
-		if currentIsNumber and requiredIsNumber then
-			if requiredAmount.Value > 0 then
-				progress = math.floor((currentAmount.Value / requiredAmount.Value) * 100 + 0.5)
-			end
+		if currentIsNumber and requiredIsNumber and requiredAmount.Value > 0 then
+			progress = math.floor((currentAmount.Value / requiredAmount.Value) * 100 + 0.5)
 		end
-
 		local names = {}
 		for i = 1, 6 do
 			local name = (i == 1) and "ActivePlayer" or ("ActivePlayer" .. i)
@@ -509,11 +476,8 @@ local function getMachineText(model, machineType)
 				end
 			end
 		end
-		if #names > 0 then
-			occupied = table.concat(names, ", ")
-		end
+		if #names > 0 then occupied = table.concat(names, ", ") end
 	end
-
 	machineType = machineType or "Normal"
 	if isBrushaDebuffed(model) then
 		return string.format(
@@ -560,9 +524,7 @@ local function clearOldStarPillow(model)
 	if not isInsideFolder(model, "StarPillows") then return end
 	removeNameTag(model)
 	for _, child in ipairs(model:GetChildren()) do
-		if child:IsA("Highlight") then
-			child:Destroy()
-		end
+		if child:IsA("Highlight") then child:Destroy() end
 	end
 end
 
@@ -584,16 +546,11 @@ local function getStarPillowLocalOwner(localModel)
 	local ownerName
 	if target:IsA("ObjectValue") then
 		local val = target.Value
-		if val and typeof(val) == "Instance" then
-			ownerName = val.Name
-		end
+		if val and typeof(val) == "Instance" then ownerName = val.Name end
 	elseif target:IsA("StringValue") then
 		local val = target.Value
-		if type(val) == "string" and val ~= "" then
-			ownerName = val
-		end
+		if type(val) == "string" and val ~= "" then ownerName = val end
 	end
-
 	if ownerName and normalizeMonsterName(ownerName) == "astro" then
 		return "Twisted Astro"
 	end
@@ -603,31 +560,24 @@ end
 local function getStarPillowLocalAdornee(localModel)
 	if not localModel then return nil end
 	local totw = localModel:FindFirstChild("StarPillow_TOTW", true)
-	if totw and (totw:IsA("BasePart") or totw:IsA("Attachment")) then
-		return totw
-	end
+	if totw and (totw:IsA("BasePart") or totw:IsA("Attachment")) then return totw end
 	return localModel.PrimaryPart or localModel:FindFirstChildWhichIsA("BasePart", true)
 end
 
 local function getResearchValueByMonsterName(monsterName)
 	if not monsterName then return nil end
-
 	local playerData = ReplicatedStorage:FindFirstChild("PlayerData")
 	if not playerData then return nil end
-
 	local playerFolder = playerData:FindFirstChild(tostring(LocalPlayer.UserId))
 	if not playerFolder then return nil end
-
 	local researchFolder = playerFolder:FindFirstChild("Research")
 	if not researchFolder then return nil end
-
 	local wantedName = normalizeMonsterName(monsterName)
 	for _, valueObject in ipairs(researchFolder:GetDescendants()) do
 		if (valueObject:IsA("NumberValue") or valueObject:IsA("IntValue")) and normalizeMonsterName(valueObject.Name) == wantedName then
 			return valueObject
 		end
 	end
-
 	return nil
 end
 
@@ -649,11 +599,7 @@ local MonsterRarityCache = {}
 local function findRarityInData(data, visited, depth)
 	if type(data) ~= "table" or depth > 8 or visited[data] then return nil end
 	visited[data] = true
-
-	if type(data.Rarity) == "string" and data.Rarity ~= "" then
-		return data.Rarity
-	end
-
+	if type(data.Rarity) == "string" and data.Rarity ~= "" then return data.Rarity end
 	for _, value in pairs(data) do
 		if type(value) == "table" then
 			local rarity = findRarityInData(value, visited, depth + 1)
@@ -665,10 +611,8 @@ end
 
 local function getMonsterRarity(model)
 	if not model then return nil end
-
 	local monsterData = ReplicatedStorage:FindFirstChild("MonsterData")
 	if not monsterData then return nil end
-
 	local wantedName = normalizeMonsterName(model.Name)
 	if wantedName == "bluebobette" then
 		MonsterRarityCache[wantedName] = "Dessa Experiment"
@@ -681,7 +625,6 @@ local function getMonsterRarity(model)
 	if MonsterRarityCache[wantedName] ~= nil then
 		return MonsterRarityCache[wantedName] or nil
 	end
-
 	for _, module in ipairs(monsterData:GetChildren()) do
 		if module:IsA("ModuleScript") and normalizeMonsterName(module.Name) == wantedName then
 			local success, moduleData = pcall(require, module)
@@ -694,7 +637,6 @@ local function getMonsterRarity(model)
 			end
 		end
 	end
-
 	MonsterRarityCache[wantedName] = false
 	return nil
 end
@@ -707,23 +649,16 @@ local function getDisplayName(model)
 	if model.Name == "Beaker_Ambrosia" then return "Ichor Flask Ambrosia" end
 	if model.Name == "Beaker_IchorHalf" or model.Name == "Beaker_IchorLow" then return "Ichor Flask" end
 	if model.Name == "GigiHoard" then return "Gigi Hoard" end
-	if model.Name == "StarPillowGroup" then
-		return "Star Pillow"
-	end
-	if isIchorling(model) then
-		return "Ichorling"
-	end
+	if model.Name == "StarPillowGroup" then return "Star Pillow" end
+	if isIchorling(model) then return "Ichorling" end
 	if isInsideFolder(model, "Generators") then
 		return getMachineText(model, getMachineType(model))
 	end
 	if isDualGen(model) then
 		return getMachineText(model, "Dual Machine")
 	end
-	if isRazzleVine(model) then
-		return "Razzle & Dazzle Vine"
-	end
+	if isRazzleVine(model) then return "Razzle & Dazzle Vine" end
 	if isInsideFolder(model, "TrickOrTreatDoors") then return "Trick or Treat Door" end
-
 	local realName = model.Name
 	if realName:match("^Monster") or realName:match("Monster$") or isInsideFolder(model, "Monsters") then
 		realName = realName:gsub("^Monster", ""):gsub("Monster$", ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -739,9 +674,7 @@ end
 local function formatMonsterRarity(rarity)
 	local value = tostring(rarity or "")
 	local compact = value:lower():gsub("[^%a]", "")
-	if compact == "maincharacter" then
-		return "Main Character"
-	end
+	if compact == "maincharacter" then return "Main Character" end
 	return value
 end
 
@@ -761,14 +694,11 @@ end
 
 local function getCenteredAdornee(model)
 	if not model or not model:IsA("Model") or not model.Parent then return nil end
-
 	if isIchorling(model) then
 		local rootPart = model:FindFirstChild("RootPart", true)
 		if rootPart and rootPart:IsA("BasePart") then
 			local bone = rootPart:FindFirstChild("root_jnt", true)
-			if bone and bone:IsA("Bone") then
-				return bone
-			end
+			if bone and bone:IsA("Bone") then return bone end
 			return rootPart
 		end
 		local root = model:FindFirstChild("HumanoidRootPart", true)
@@ -776,29 +706,24 @@ local function getCenteredAdornee(model)
 		local head = model:FindFirstChild("Head", true)
 		if head and head:IsA("BasePart") then return head end
 	end
-
 	if model.Name == "GigiHoard" then
 		local mainBody = model:FindFirstChild("MainBody", true)
 		if mainBody and mainBody:IsA("Model") then
 			return mainBody.PrimaryPart or mainBody:FindFirstChildWhichIsA("BasePart", true)
 		end
 	end
-
 	if model.Name == "StarPillowGroup" then
 		return model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	end
-
 	if isInsideFolder(model, "Generators") or isDualGen(model) then
 		return getPromptAdornee(model) or model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	end
-
 	if isInsideFolder(model, "Monsters") then
 		local root = model:FindFirstChild("HumanoidRootPart", true)
 		if root and root:IsA("BasePart") then return root end
 		local head = model:FindFirstChild("Head", true)
 		if head and head:IsA("BasePart") then return head end
 	end
-
 	local player = Players:GetPlayerFromCharacter(model)
 	if player then
 		local root = model:FindFirstChild("HumanoidRootPart")
@@ -806,16 +731,12 @@ local function getCenteredAdornee(model)
 		local head = model:FindFirstChild("Head")
 		if head and head:IsA("BasePart") then return head end
 	end
-
 	local part = model.PrimaryPart
 		or model:FindFirstChild("HumanoidRootPart", true)
 		or model:FindFirstChildWhichIsA("BasePart", true)
-
 	if not part or not part:IsA("BasePart") then return nil end
-
 	local ok, bb = pcall(model.GetBoundingBox, model)
 	if not ok or not bb then return part end
-
 	local att = part:FindFirstChild("ESP_CenterAttachment")
 	if not att then
 		att = Instance.new("Attachment")
@@ -844,15 +765,9 @@ local function getStrokeColor(text)
 			if isIchorling(model) then return IchorlingOutlineColor end
 			if model:FindFirstChild("PlayerHighlight") then return PlayerOutlineColor end
 			if model:FindFirstChild("SpectatorGhostHighlight") then return SpectatorGhostOutlineColor end
-			if hasCustomMonsterColor(model.Name) then
-				return Color3.fromRGB(0, 0, 0)
-			end
-			if model:FindFirstChild("MonstersHighlight") then
-				return Color3.fromRGB(255, 255, 255)
-			end
-			if model:FindFirstChild("GeneratorsHighlight") then
-				return GeneratorOutlineColor
-			end
+			if hasCustomMonsterColor(model.Name) then return Color3.fromRGB(0, 0, 0) end
+			if model:FindFirstChild("MonstersHighlight") then return Color3.fromRGB(255, 255, 255) end
+			if model:FindFirstChild("GeneratorsHighlight") then return GeneratorOutlineColor end
 		end
 	end
 	return Color3.fromRGB(0, 0, 0)
@@ -928,7 +843,6 @@ local function configureTextLabel(text)
 			text.TextStrokeTransparency = 0
 		end
 	end
-
 	if findBrushaDebuffedModel(text) then
 		text.TextStrokeColor3 = BrushaDebuffOutlineColor
 		text.TextStrokeTransparency = 0
@@ -943,7 +857,6 @@ local function configureBillboard(billboard)
 	billboard.StudsOffsetWorldSpace = Vector3.zero
 	billboard.ClipsDescendants = false
 	billboard.Enabled = ESPEnabled
-
 	for _, child in ipairs(billboard:GetChildren()) do
 		if child:IsA("TextLabel") then
 			configureTextLabel(child)
@@ -954,17 +867,14 @@ end
 local function forcePromptPosition(model, billboard)
 	if not model or not billboard or not billboard.Parent then return end
 	if not isInsideFolder(model, "Generators") and not isDualGen(model) then return end
-
 	local promptPart = getPromptAdornee(model)
 	if not promptPart then return end
-
 	if billboard.Adornee ~= promptPart then
 		billboard.Adornee = promptPart
 		billboard.Parent = promptPart
 	end
 	billboard.StudsOffset = Vector3.zero
 	billboard.StudsOffsetWorldSpace = Vector3.zero
-
 	local text = billboard:FindFirstChild("NameText")
 	if text and text:IsA("TextLabel") then
 		text.Position = UDim2.new(0, 0, 0, 0)
@@ -976,10 +886,9 @@ end
 
 -- ===================== FAKE CAPSULE =====================
 local function isFakeCapsule(model)
-	return model ~= nil and model:IsA("Model") and model.Name == "FakeCapsule"
+	return model and model:IsA("Model") and model.Name == "FakeCapsule"
 end
 
--- Retorna o monstro (filho direto de "Monsters") que contém este objeto
 local function getOwnerMonster(model)
 	local current = model.Parent
 	while current and current ~= Workspace do
@@ -992,7 +901,6 @@ local function getOwnerMonster(model)
 	return nil
 end
 
--- Pega o 4º MeshPart chamado "Part" (na ordem do Explorer)
 local function getFakeCapsuleAdornee(model)
 	local count = 0
 	for _, d in ipairs(model:GetDescendants()) do
@@ -1001,14 +909,12 @@ local function getFakeCapsuleAdornee(model)
 			if count == 4 then return d end
 		end
 	end
-	-- fallback temporário enquanto o 4º Part ainda não carregou
 	return model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 end
 
 local function setupFakeCapsule(model)
 	if not isFakeCapsule(model) or not model:IsDescendantOf(Workspace) then return end
 
-	-- Highlight
 	local highlight = model:FindFirstChild("FakeCapsuleHighlight")
 	if not highlight or not highlight:IsA("Highlight") then
 		if highlight then highlight:Destroy() end
@@ -1024,17 +930,14 @@ local function setupFakeCapsule(model)
 	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	highlight.Enabled = ESPEnabled
 
-	-- Remove outros highlights (ex: ItemsHighlight verde)
 	for _, child in ipairs(model:GetChildren()) do
 		if child:IsA("Highlight") and child ~= highlight then
 			child:Destroy()
 		end
 	end
 
-	-- BillboardGui
 	local adornee = getFakeCapsuleAdornee(model)
 	if getOwnerMonster(model) then
-		-- O monstro já tem o próprio texto
 		removeNameTag(model)
 		adornee = nil
 	end
@@ -1064,23 +967,18 @@ local function setupFakeCapsule(model)
 		text.TextStrokeTransparency = 0
 		text.TextWrapped = true
 		text.Visible = true
-
 		configureTextLabel(text)
 		configureBillboard(billboard)
 	end
 
-	-- Conexões (uma vez só por modelo)
 	if not ProcessedFakeCapsules[model] then
 		local connections = {}
 		ProcessedFakeCapsules[model] = connections
-
-		-- se o 4º Part carregar depois, atualiza o adornee
 		table.insert(connections, model.DescendantAdded:Connect(function(obj)
 			if obj:IsA("MeshPart") or obj:IsA("Highlight") then
 				task.defer(setupFakeCapsule, model)
 			end
 		end))
-
 		table.insert(connections, model.AncestryChanged:Connect(function()
 			if model:IsDescendantOf(Workspace) then return end
 			for _, c in ipairs(connections) do
@@ -1093,25 +991,17 @@ local function setupFakeCapsule(model)
 		end))
 	end
 end
--- ========================================================
 
 -- ===================== SPECTATOR GHOSTS =====================
 local function isSpectatorGhost(model)
-	if not model or not model:IsA("Model") then return false end
-	return isInsideFolder(model, "SpectatorGhosts")
+	return model and model:IsA("Model") and isInsideFolder(model, "SpectatorGhosts")
 end
 
 local function isLocalPlayerGhost(model)
 	if not model then return false end
-	-- Não aplica highlight/nome em si mesmo
-	if model.Name == LocalPlayer.Name or model.Name == LocalPlayer.DisplayName then
-		return true
-	end
+	if model.Name == LocalPlayer.Name or model.Name == LocalPlayer.DisplayName then return true end
 	local player = Players:GetPlayerFromCharacter(model)
-	if player and player == LocalPlayer then
-		return true
-	end
-	-- Alguns ghosts usam atributo Owner ou UserId
+	if player and player == LocalPlayer then return true end
 	local owner = model:GetAttribute("Owner") or model:GetAttribute("Player") or model:GetAttribute("UserId")
 	if owner then
 		if tostring(owner) == tostring(LocalPlayer.UserId) or tostring(owner) == LocalPlayer.Name then
@@ -1122,16 +1012,10 @@ local function isLocalPlayerGhost(model)
 end
 
 local function getSpectatorGhostName(model)
-	-- Prioridade: nome do model (geralmente o nick do jogador)
 	local name = model.Name
-	if name and name ~= "" and name ~= "SpectatorGhost" then
-		return name
-	end
-	-- fallback
+	if name and name ~= "" and name ~= "SpectatorGhost" then return name end
 	local attrName = model:GetAttribute("PlayerName") or model:GetAttribute("DisplayName") or model:GetAttribute("Name")
-	if type(attrName) == "string" and attrName ~= "" then
-		return attrName
-	end
+	if type(attrName) == "string" and attrName ~= "" then return attrName end
 	return "Unknown"
 end
 
@@ -1147,14 +1031,12 @@ end
 local function setupSpectatorGhost(model)
 	if not isSpectatorGhost(model) or not model:IsDescendantOf(Workspace) then return end
 	if isLocalPlayerGhost(model) then
-		-- Remove qualquer highlight/tag que possa ter sido criado em si mesmo
 		removeNameTag(model)
 		local h = model:FindFirstChild("SpectatorGhostHighlight")
 		if h and h:IsA("Highlight") then h:Destroy() end
 		return
 	end
 
-	-- Highlight
 	local highlight = model:FindFirstChild("SpectatorGhostHighlight")
 	if not highlight or not highlight:IsA("Highlight") then
 		if highlight then highlight:Destroy() end
@@ -1170,7 +1052,6 @@ local function setupSpectatorGhost(model)
 	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	highlight.Enabled = ESPEnabled
 
-	-- NameTag
 	local adornee = getCenteredAdornee(model)
 	if not adornee then
 		adornee = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
@@ -1232,7 +1113,6 @@ local function setupSpectatorGhost(model)
 	if not ProcessedSpectatorGhosts[model] then
 		local connections = {}
 		ProcessedSpectatorGhosts[model] = connections
-
 		table.insert(connections, model:GetAttributeChangedSignal("DeathCause"):Connect(function()
 			task.defer(function()
 				if model.Parent and isSpectatorGhost(model) then
@@ -1240,7 +1120,6 @@ local function setupSpectatorGhost(model)
 				end
 			end)
 		end))
-
 		table.insert(connections, model.AncestryChanged:Connect(function()
 			if not model:IsDescendantOf(Workspace) or not isSpectatorGhost(model) then
 				for _, c in ipairs(connections) do
@@ -1272,11 +1151,9 @@ local function setupSpectatorGhostsFolder(folder)
 		end
 	end)
 end
--- ============================================================
 
 local function createStarPillowLocalTag(localModel, groupModel)
 	if not localModel or not localModel.Parent then return end
-
 	local adornee = getStarPillowLocalAdornee(localModel)
 	if not adornee then return end
 
@@ -1351,7 +1228,6 @@ local function createNameTag(model, color)
 	if isPowerBox(model) and isPowerBoxWired(model) then return nil end
 	if model.Name == "StarPillow" and isInsideFolder(model, "StarPillows") then return nil end
 	if isSpectatorGhost(model) then
-		-- SpectatorGhosts são tratados separadamente
 		setupSpectatorGhost(model)
 		return nil
 	end
@@ -1397,7 +1273,6 @@ local function createNameTag(model, color)
 	billboard.Adornee = adornee
 	billboard.Parent = adornee
 
-	-- Cada monstro fica com uma única tag
 	if isInsideFolder(model, "Monsters") then
 		for _, d in ipairs(model:GetDescendants()) do
 			if d ~= billboard and d:IsA("BillboardGui") and d.Name:match("^ModelNameTag_") then
@@ -1532,7 +1407,6 @@ local function createNameTag(model, color)
 end
 
 local addHighlight
-local SpecialHighlightWatchers = setmetatable({}, { __mode = "k" })
 
 local function addNameTag(model, color)
 	if not model or not model:IsA("Model") then return end
@@ -1697,79 +1571,79 @@ addHighlight = function(model, color, outlineColor, highlightName, fillTranspare
 	else
 		local customMonsterColor = getCustomMonsterColor(model.Name)
 		if customMonsterColor and isInsideFolder(model, "Monsters") then
-		color = customMonsterColor
-		outlineColor = Color3.fromRGB(0, 0, 0)
-		highlightName = "MainCharacterESPHighlight"
-		fillTransparency = 0.5
-	elseif model.Name == "GigiHoard" then
-		color = GigiHoardColor
-		outlineColor = GigiHoardOutlineColor
-		highlightName = "GigiHoardHighlight"
-		fillTransparency = 0.5
-	elseif model.Name == "StarPillowGroup" then
-		color = StarPillowColor
-		outlineColor = StarPillowOutlineColor
-		highlightName = "StarPillowHighlight"
-		fillTransparency = 0.5
-	elseif isDualGen(model) then
-		color = DualGenColor
-		outlineColor = DualGenOutlineColor
-		highlightName = "DualGenHighlight"
-		fillTransparency = 0.5
-	elseif isRazzleVine(model) then
-		color = RazzleVineColor
-		outlineColor = RazzleVineOutlineColor
-		highlightName = "RazzleVineHighlight"
-		fillTransparency = 0.5
-	elseif isIchorling(model) then
-		color = IchorlingColor
-		outlineColor = IchorlingOutlineColor
-		highlightName = "IchorlingHighlight"
-		fillTransparency = 0.5
-	elseif isMedicalItem(model) then
-		color = MedicalItemColor
-		outlineColor = MedicalItemOutlineColor
-		highlightName = "ItemsHighlight"
-		fillTransparency = 0.5
-	elseif isInsideFolder(model, "Generators") then
-		color = getGeneratorColor(model)
-		outlineColor = GeneratorOutlineColor
-		highlightName = "GeneratorsHighlight"
-		fillTransparency = 0.5
-	end
+			color = customMonsterColor
+			outlineColor = Color3.fromRGB(0, 0, 0)
+			highlightName = "MainCharacterESPHighlight"
+			fillTransparency = 0.5
+		elseif model.Name == "GigiHoard" then
+			color = GigiHoardColor
+			outlineColor = GigiHoardOutlineColor
+			highlightName = "GigiHoardHighlight"
+			fillTransparency = 0.5
+		elseif model.Name == "StarPillowGroup" then
+			color = StarPillowColor
+			outlineColor = StarPillowOutlineColor
+			highlightName = "StarPillowHighlight"
+			fillTransparency = 0.5
+		elseif isDualGen(model) then
+			color = DualGenColor
+			outlineColor = DualGenOutlineColor
+			highlightName = "DualGenHighlight"
+			fillTransparency = 0.5
+		elseif isRazzleVine(model) then
+			color = RazzleVineColor
+			outlineColor = RazzleVineOutlineColor
+			highlightName = "RazzleVineHighlight"
+			fillTransparency = 0.5
+		elseif isIchorling(model) then
+			color = IchorlingColor
+			outlineColor = IchorlingOutlineColor
+			highlightName = "IchorlingHighlight"
+			fillTransparency = 0.5
+		elseif isMedicalItem(model) then
+			color = MedicalItemColor
+			outlineColor = MedicalItemOutlineColor
+			highlightName = "ItemsHighlight"
+			fillTransparency = 0.5
+		elseif isInsideFolder(model, "Generators") then
+			color = getGeneratorColor(model)
+			outlineColor = GeneratorOutlineColor
+			highlightName = "GeneratorsHighlight"
+			fillTransparency = 0.5
+		end
 
-	if isVeryRareItem(model) then
-		color = VeryRareItemColor
-		outlineColor = VeryRareItemOutlineColor
-		highlightName = "VeryRareItemESPHighlight"
-		fillTransparency = 0.5
-	end
+		if isVeryRareItem(model) then
+			color = VeryRareItemColor
+			outlineColor = VeryRareItemOutlineColor
+			highlightName = "VeryRareItemESPHighlight"
+			fillTransparency = 0.5
+		end
 
-	if isBeaker(model) then
-		color = BeakerColor
-		outlineColor = BeakerOutlineColor
-		highlightName = "BeakerHighlight"
-		fillTransparency = BeakerFillTransparency
-	end
+		if isBeaker(model) then
+			color = BeakerColor
+			outlineColor = BeakerOutlineColor
+			highlightName = "BeakerHighlight"
+			fillTransparency = BeakerFillTransparency
+		end
 
-	if isBrushaDebuffed(model) then
-		color = BrushaDebuffColor
-		outlineColor = BrushaDebuffOutlineColor
-	end
+		if isBrushaDebuffed(model) then
+			color = BrushaDebuffColor
+			outlineColor = BrushaDebuffOutlineColor
+		end
 
-	if isSproutTendril(model) then
-		color = SproutTendrilColor
-		outlineColor = SproutTendrilOutlineColor
-		highlightName = "SproutTendrilHighlight"
-		fillTransparency = SproutTendrilFillTransparency
-	end
+		if isSproutTendril(model) then
+			color = SproutTendrilColor
+			outlineColor = SproutTendrilOutlineColor
+			highlightName = "SproutTendrilHighlight"
+			fillTransparency = SproutTendrilFillTransparency
+		end
 
-	if isPowerBox(model) then
-		color = PowerBoxColor
-		outlineColor = PowerBoxOutlineColor
-		highlightName = "PowerBoxHighlight"
-		fillTransparency = 0.5
-	end
+		if isPowerBox(model) then
+			color = PowerBoxColor
+			outlineColor = PowerBoxOutlineColor
+			highlightName = "PowerBoxHighlight"
+			fillTransparency = 0.5
+		end
 	end
 
 	for _, child in ipairs(model:GetChildren()) do
@@ -1811,16 +1685,9 @@ addHighlight = function(model, color, outlineColor, highlightName, fillTranspare
 	addNameTag(model, color)
 end
 
-
 local function setupChristmasCollectible(model, label)
 	if not model or not model:IsA("Model") or not model:IsDescendantOf(Workspace) then return end
-	addHighlight(
-		model,
-		ChristmasCollectibleColor,
-		ChristmasCollectibleOutlineColor,
-		"ChristmasCollectibleHighlight",
-		0.5
-	)
+	addHighlight(model, ChristmasCollectibleColor, ChristmasCollectibleOutlineColor, "ChristmasCollectibleHighlight", 0.5)
 	local tag = findNameTag(model)
 	if tag then
 		if model.Name == "Christmas26GiftTree" then
@@ -1861,7 +1728,6 @@ local function scanChristmasObjects(root)
 		if object:IsA("Model") then processChristmasObject(object) end
 	end
 end
-
 
 local function setupSpecialHighlightTargets(root)
 	for _, object in ipairs(root:GetDescendants()) do
@@ -1928,7 +1794,6 @@ local function setupStarPillowGroup(model)
 	local function forceRefresh()
 		if not model:IsDescendantOf(Workspace) then return end
 		addHighlight(model, StarPillowColor, StarPillowOutlineColor, "StarPillowHighlight", 0.5)
-
 		local locals = getAllStarPillowLocals(model)
 		for _, localModel in ipairs(locals) do
 			createStarPillowLocalTag(localModel, model)
@@ -1967,7 +1832,6 @@ local function setupStarPillowGroup(model)
 	end)
 
 	watchAllTargets()
-
 	task.defer(forceRefresh)
 	task.delay(0.5, forceRefresh)
 	task.delay(1.5, forceRefresh)
@@ -2044,7 +1908,6 @@ local function setupDualGen(model)
 	isBrushaDebuffed(model)
 
 	local debuffConnection = model:GetAttributeChangedSignal("BrushaDebuffed"):Connect(function()
-		print("[Brusha]", model:GetFullName(), model:GetAttribute("BrushaDebuffed"), "ocupada:", isMachineOccupied(model))
 		forceRefresh()
 	end)
 
@@ -2065,12 +1928,9 @@ end
 
 local function setupRazzleVine(model)
 	if not model or not model:IsA("Model") or not isRazzleVine(model) then return end
-
 	addHighlight(model, RazzleVineColor, RazzleVineOutlineColor, "RazzleVineHighlight", 0.5)
-
 	if ProcessedRazzleVine[model] then return end
 	ProcessedRazzleVine[model] = true
-
 	local connection
 	connection = model.AncestryChanged:Connect(function()
 		if not model:IsDescendantOf(Workspace) then
@@ -2091,9 +1951,7 @@ end
 
 local function setupIchorling(model)
 	if not model or not model:IsA("Model") or not isIchorling(model) then return end
-
 	addHighlight(model, IchorlingColor, IchorlingOutlineColor, "IchorlingHighlight", 0.5)
-
 	if ProcessedIchorling[model] then return end
 	ProcessedIchorling[model] = true
 
@@ -2127,17 +1985,12 @@ local function setupIchorling(model)
 	end)
 end
 
-local ProcessedBeakers = setmetatable({}, { __mode = "k" })
-
 local function setupBeaker(model)
 	if not isBeaker(model) or not model:IsDescendantOf(Workspace) then return end
-
 	addHighlight(model, BeakerColor, BeakerOutlineColor, "BeakerHighlight", BeakerFillTransparency)
-
 	if ProcessedBeakers[model] then return end
 	local conns = {}
 	ProcessedBeakers[model] = conns
-
 	table.insert(conns, model.ChildAdded:Connect(function(child)
 		if child:IsA("Highlight") and child.Name ~= "BeakerHighlight" then
 			task.defer(setupBeaker, model)
@@ -2153,23 +2006,17 @@ local function setupBeaker(model)
 	end))
 end
 
-local ProcessedSproutTendril = setmetatable({}, { __mode = "k" })
-
 local function setupSproutTendril(model)
 	if not isSproutTendril(model) or not model:IsDescendantOf(Workspace) then return end
-
 	addHighlight(model, SproutTendrilColor, SproutTendrilOutlineColor, "SproutTendrilHighlight", SproutTendrilFillTransparency)
 	local own = model:FindFirstChild("SproutTendrilHighlight")
-
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("Highlight") and d ~= own then d:Destroy() end
 	end
-
 	local state = ProcessedSproutTendril[model]
 	if not state then
 		state = { connections = {} }
 		ProcessedSproutTendril[model] = state
-
 		table.insert(state.connections, model.DescendantAdded:Connect(function(object)
 			if object:IsA("Highlight") and object.Name ~= "SproutTendrilHighlight" then
 				task.defer(setupSproutTendril, model)
@@ -2188,7 +2035,6 @@ local function setupSproutTendril(model)
 			if h and h:IsA("Highlight") then h:Destroy() end
 		end))
 	end
-
 	if own and state.highlight ~= own then
 		if state.colorConnection then state.colorConnection:Disconnect() end
 		state.highlight = own
@@ -2197,8 +2043,6 @@ local function setupSproutTendril(model)
 		end)
 	end
 end
-
-local ProcessedPowerBox = setmetatable({}, { __mode = "k" })
 
 local function clearPowerBoxESP(model)
 	removeNameTag(model)
@@ -2219,11 +2063,9 @@ end
 
 local function setupPowerBox(model)
 	if not isPowerBox(model) or not model:IsDescendantOf(Workspace) then return end
-
 	if not ProcessedPowerBox[model] then
 		local connections = {}
 		ProcessedPowerBox[model] = connections
-
 		table.insert(connections, model:GetAttributeChangedSignal("State"):Connect(function()
 			refreshPowerBox(model)
 		end))
@@ -2234,11 +2076,8 @@ local function setupPowerBox(model)
 			clearPowerBoxESP(model)
 		end))
 	end
-
 	refreshPowerBox(model)
 end
-
-local ProcessedDecoys = setmetatable({}, { __mode = "k" })
 
 local function setupDecoyModel(model)
 	if not model or not model:IsA("Model") or not model:IsDescendantOf(Workspace)
@@ -2253,7 +2092,6 @@ local function setupDecoyModel(model)
 		highlight.Name = "DecoysHighlight"
 		highlight.Parent = model
 	end
-
 	highlight.Adornee = model
 	highlight.FillColor = IchorlingColor
 	highlight.OutlineColor = IchorlingOutlineColor
@@ -2336,13 +2174,11 @@ local function setupDecoyModel(model)
 	if not ProcessedDecoys[model] then
 		local stateData = { connections = {} }
 		ProcessedDecoys[model] = stateData
-
 		local function refresh()
 			if model.Parent and model:IsDescendantOf(Workspace) and isInsideFolder(model, "Decoys") then
 				setupDecoyModel(model)
 			end
 		end
-
 		table.insert(stateData.connections, model:GetAttributeChangedSignal("IchorlingLook"):Connect(refresh))
 		table.insert(stateData.connections, model:GetAttributeChangedSignal("IchorlingState"):Connect(refresh))
 		table.insert(stateData.connections, model.AncestryChanged:Connect(function()
@@ -2439,23 +2275,18 @@ local function setupBlotZone(zone)
 	if not zone or not (zone:IsA("BasePart") or zone:IsA("Model")) then return end
 	if zone.Name ~= "BlotHandZone_1" and zone.Name ~= "BlotHandZone_2" then return end
 	if not CurrentRoom or not zone:IsDescendantOf(CurrentRoom) then return end
-
 	setupBlotHighlight(zone)
-
 	if ProcessedBlotZones[zone] then
 		for _, obj in ipairs(zone:GetDescendants()) do
 			if obj:IsA("Model") then setupBlotModel(obj) end
 		end
 		return
 	end
-
 	local state = {}
 	ProcessedBlotZones[zone] = state
-
 	for _, obj in ipairs(zone:GetDescendants()) do
 		if obj:IsA("Model") then setupBlotModel(obj) end
 	end
-
 	state.descendantAdded = zone.DescendantAdded:Connect(function(object)
 		task.defer(function()
 			if not zone:IsDescendantOf(Workspace) then return end
@@ -2465,7 +2296,6 @@ local function setupBlotZone(zone)
 			end
 		end)
 	end)
-
 	state.ancestryChanged = zone.AncestryChanged:Connect(function()
 		if not zone:IsDescendantOf(Workspace) then
 			if state.descendantAdded then state.descendantAdded:Disconnect() end
@@ -2495,7 +2325,6 @@ local function setESPEnabled(enabled)
 			obj.MaxDistance = math.huge
 		end
 	end
-
 	if enabled then
 		for model, data in pairs(NameTagData) do
 			if model and model.Parent and data and not isGeneratorCompleted(model) then
@@ -2538,7 +2367,6 @@ local function teleportToElevator()
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or humanoid.Health <= 0 or not root then return end
-
 	local nearest, nearestDist = nil, math.huge
 	for _, elev in ipairs(findElevatorModels()) do
 		if elev.Parent then
@@ -2553,7 +2381,6 @@ local function teleportToElevator()
 		end
 	end
 	if not nearest then return end
-
 	local ok, pivot = pcall(nearest.GetPivot, nearest)
 	if not ok or not pivot then return end
 	character:PivotTo(pivot * CFrame.new(0, 3, 0))
@@ -2574,11 +2401,9 @@ local function setupPlayer(player)
 	if player == LocalPlayer or PlayerConnections[player] then return end
 	local connections = {}
 	PlayerConnections[player] = connections
-
 	local function highlightCharacter(character)
 		if not character or not character.Parent then return end
 		addHighlight(character, PlayerColor, PlayerOutlineColor, "PlayerHighlight", 0.5)
-
 		local billboard = findNameTag(character)
 		local text = billboard and billboard:FindFirstChild("NameText")
 		if text and text:IsA("TextLabel") then
@@ -2595,7 +2420,6 @@ local function setupPlayer(player)
 			configureTextLabel(text)
 		end
 	end
-
 	if player.Character then highlightCharacter(player.Character) end
 	connections.characterAdded = player.CharacterAdded:Connect(highlightCharacter)
 	connections.displayNameChanged = player:GetPropertyChangedSignal("DisplayName"):Connect(function()
@@ -2629,7 +2453,6 @@ end
 local function setupResearchCapsule(model)
 	if not model:IsA("Model") or model.Name ~= "ResearchCapsule" then return end
 	if ProcessedResearchCapsules[model] then return end
-
 	local state = {
 		connections = {},
 		valueConnections = {},
@@ -2666,12 +2489,10 @@ local function setupResearchCapsule(model)
 			pcall(function()
 				local adornee = getCenteredAdornee(model)
 				if not adornee then return end
-
 				local monsterValue = getResearchMonsterValue(model)
 				local monsterName = getMonsterName(monsterValue)
 				local special = monsterName and isSpecialMonster(monsterName)
 				local customMonsterColor = monsterName and getCustomMonsterColor(monsterName)
-
 				if customMonsterColor then
 					removePumpkinHighlight(model)
 					setResearchHighlight(model, "ItemsHighlight", customMonsterColor, Color3.fromRGB(0, 0, 0), 0.5)
@@ -2683,7 +2504,6 @@ local function setupResearchCapsule(model)
 					removePumpkinHighlight(model)
 					setResearchHighlight(model, "ItemsHighlight", Color3.fromRGB(0, 255, 0), Color3.fromRGB(0, 0, 0), 0.5)
 				end
-
 				local billboard = findNameTag(model)
 				if not billboard then
 					billboard = Instance.new("BillboardGui")
@@ -2699,7 +2519,6 @@ local function setupResearchCapsule(model)
 				billboard.StudsOffsetWorldSpace = Vector3.zero
 				billboard.ClipsDescendants = false
 				billboard.Enabled = ESPEnabled
-
 				local text = billboard:FindFirstChild("NameText")
 				if not text or not text:IsA("TextLabel") then
 					if text then text:Destroy() end
@@ -2711,7 +2530,6 @@ local function setupResearchCapsule(model)
 					text.TextStrokeTransparency = 0.25
 					text.Parent = billboard
 				end
-
 				local researchValue = getResearchValueByMonsterName(monsterName)
 				local researchAmount = researchValue and researchValue.Value or 0
 				if monsterName then
@@ -2724,7 +2542,6 @@ local function setupResearchCapsule(model)
 				else
 					text.Text = "Research Capsule | Research: 0\n(Twisted Unknown)"
 				end
-
 				text.BackgroundTransparency = 1
 				text.Size = UDim2.new(1, 0, 1, 0)
 				text.Position = UDim2.new(0, 0, 0, 0)
@@ -2751,7 +2568,6 @@ local function setupResearchCapsule(model)
 			end
 		end
 		local researchValue = getResearchValueByMonsterName(monsterName)
-
 		if state.lastMonsterValue ~= monsterValue or state.lastResearchValue ~= researchValue then
 			for _, c in ipairs(state.valueConnections) do
 				if c.Connected then c:Disconnect() end
@@ -2790,14 +2606,12 @@ local function setupResearchCapsule(model)
 			task.defer(watchMonsterValue)
 		end
 	end))
-
 	watchMonsterValue()
 end
 
 local function setupPromptModel(model, color, outlineColor, highlightName, fillTransparency)
 	if not model or not model:IsA("Model") then return end
 	if ProcessedPromptModels[model] then return end
-
 	local state = {
 		connections = {},
 		promptConnections = {},
@@ -2839,14 +2653,11 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 				cleanup()
 				return
 			end
-
 			if highlightName == "GeneratorsHighlight" and isGeneratorCompleted(model) then
 				removeGeneratorESP()
 				return
 			end
-
 			local highlight = model:FindFirstChild(highlightName)
-
 			if highlightName == "GeneratorsHighlight" then
 				local full = isIchorFull(model)
 				if full then
@@ -2856,7 +2667,6 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 					return
 				end
 				state.lastIchorFull = false
-
 				local genColor = getGeneratorColor(model)
 				if not highlight or not highlight:IsA("Highlight") then
 					addHighlight(model, genColor, outlineColor, highlightName, fillTransparency)
@@ -2871,7 +2681,6 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 				end
 				return
 			end
-
 			local hasPrompt, hasEnabled = false, false
 			for _, obj in ipairs(model:GetDescendants()) do
 				if obj:IsA("ProximityPrompt") then
@@ -2880,7 +2689,6 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 				end
 			end
 			local promptActive = hasPrompt and hasEnabled
-
 			if state.lastPromptActive == promptActive then
 				if promptActive then
 					local billboard = findNameTag(model)
@@ -2893,7 +2701,6 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 				return
 			end
 			state.lastPromptActive = promptActive
-
 			if promptActive then
 				addHighlight(model, color, outlineColor, highlightName, fillTransparency)
 			else
@@ -2972,7 +2779,6 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 		if current then watchStatsValue(current) end
 		if required then watchStatsValue(required) end
 		if connie then watchConnie(connie) end
-
 		for i = 1, 6 do
 			local name = (i == 1) and "ActivePlayer" or ("ActivePlayer" .. i)
 			local active = stats:FindFirstChild(name)
@@ -3064,7 +2870,6 @@ local function setupPromptModel(model, color, outlineColor, highlightName, fillT
 	BrushaRefresh[model] = queueUpdate
 	isBrushaDebuffed(model)
 	table.insert(state.connections, model:GetAttributeChangedSignal("BrushaDebuffed"):Connect(function()
-		print("[Brusha]", model:GetFullName(), model:GetAttribute("BrushaDebuffed"), "ocupada:", isMachineOccupied(model))
 		queueUpdate()
 	end))
 
@@ -3074,13 +2879,11 @@ end
 local function setupFolder(folder)
 	if ProcessedFolders[folder] then return end
 	ProcessedFolders[folder] = true
-
 	folder.AncestryChanged:Connect(function(_, parent)
 		if not parent then ProcessedFolders[folder] = nil end
 	end)
 
 	local color, outlineColor, highlightName, fillTransparency = nil, nil, nil, 1
-
 	if folder.Name == "Monsters" then
 		color = Color3.fromRGB(255, 0, 0)
 		outlineColor = Color3.fromRGB(255, 255, 255)
@@ -3154,13 +2957,7 @@ local function setupFolder(folder)
 			return
 		end
 		if folder.Name == "Monsters" and isSpecialMonster(model.Name) then
-			addHighlight(
-				model,
-				SpecialMonsterFillColor,
-				SpecialMonsterOutlineColor,
-				"PumpkinHighlight",
-				0.5
-			)
+			addHighlight(model, SpecialMonsterFillColor, SpecialMonsterOutlineColor, "PumpkinHighlight", 0.5)
 			return
 		end
 		if folder.Name == "Generators" or folder.Name == "TrickOrTreatDoors" then
@@ -3189,7 +2986,6 @@ end
 local function scanCurrentRoom()
 	refreshCurrentRoom()
 	if not CurrentRoom then return end
-
 	for _, object in ipairs(CurrentRoom:GetDescendants()) do
 		if object:IsA("Folder") and (
 			object.Name == "Monsters" or object.Name == "Generators" or object.Name == "Items"
@@ -3210,7 +3006,6 @@ local function scanCurrentRoom()
 		elseif object:IsA("Model") and object.Name == "StarPillow" and isInsideFolder(object, "StarPillows") then
 			clearOldStarPillow(object)
 		end
-
 		if object.Name == "BlotHandZone_1" or object.Name == "BlotHandZone_2" then
 			setupBlotZone(object)
 		elseif object:IsA("Model") and isInsideBlotHandZone(object) then
@@ -3219,7 +3014,7 @@ local function scanCurrentRoom()
 	end
 end
 
--- Scan inicial
+-- Initial scan (cheap + targeted)
 for _, obj in ipairs(Workspace:GetDescendants()) do
 	if isFakeCapsule(obj) then
 		setupFakeCapsule(obj)
@@ -3278,6 +3073,7 @@ Workspace.ChildAdded:Connect(function(child)
 	end
 end)
 
+-- Single unified DescendantAdded (replaces the heavy multi-handler spam)
 Workspace.DescendantAdded:Connect(function(object)
 	if object:IsA("Folder") and object.Name == "Christmas26Presents" then
 		task.defer(function()
@@ -3290,19 +3086,19 @@ Workspace.DescendantAdded:Connect(function(object)
 	end
 
 	if isFakeCapsule(object) then
-		task.defer(function() setupFakeCapsule(object) end)
+		task.defer(setupFakeCapsule, object)
 	elseif isSproutTendril(object) then
-		task.defer(function() setupSproutTendril(object) end)
+		task.defer(setupSproutTendril, object)
 	elseif isBeaker(object) then
-		task.defer(function() setupBeaker(object) end)
+		task.defer(setupBeaker, object)
 	elseif isPowerBox(object) then
-		task.defer(function() setupPowerBox(object) end)
+		task.defer(setupPowerBox, object)
 	elseif object:IsA("Folder") and object.Name == "Decoys" then
-		task.defer(function() setupDecoysFolder(object) end)
+		task.defer(setupDecoysFolder, object)
 	elseif object:IsA("Model") and isInsideFolder(object, "Decoys") then
-		task.defer(function() setupDecoyModel(object) end)
+		task.defer(setupDecoyModel, object)
 	elseif object:IsA("Folder") and object.Name == "SpectatorGhosts" then
-		task.defer(function() setupSpectatorGhostsFolder(object) end)
+		task.defer(setupSpectatorGhostsFolder, object)
 	elseif object:IsA("Model") and isSpectatorGhost(object) then
 		task.defer(function()
 			if object:IsDescendantOf(Workspace) then setupSpectatorGhost(object) end
@@ -3377,99 +3173,11 @@ Workspace.DescendantAdded:Connect(function(object)
 	end
 end)
 
-task.spawn(function()
-	while true do
-		task.wait(10)
-		if not ESPEnabled then continue end
-		local processedCount = 0
-		for _, obj in ipairs(Workspace:GetDescendants()) do
-			processedCount += 1
-			if processedCount % 100 == 0 then task.wait() end
-			if obj:IsA("Model") and obj.Name == "StarPillowGroup" and obj:IsDescendantOf(Workspace) then
-				local h = obj:FindFirstChild("StarPillowHighlight")
-				if not h then
-					setupStarPillowGroup(obj)
-				else
-					local locals = getAllStarPillowLocals(obj)
-					for _, localModel in ipairs(locals) do
-						if not findNameTag(localModel) then
-							createStarPillowLocalTag(localModel, obj)
-						end
-					end
-				end
-			elseif isFakeCapsule(obj) and obj:IsDescendantOf(Workspace) then
-				if not obj:FindFirstChild("FakeCapsuleHighlight") or (not getOwnerMonster(obj) and not findNameTag(obj)) then
-					setupFakeCapsule(obj)
-				end
-			elseif isSproutTendril(obj) and obj:IsDescendantOf(Workspace) then
-				setupSproutTendril(obj)
-			elseif isBeaker(obj) and obj:IsDescendantOf(Workspace) then
-				if not obj:FindFirstChild("BeakerHighlight") or not findNameTag(obj) then
-					setupBeaker(obj)
-				end
-			elseif isPowerBox(obj) and obj:IsDescendantOf(Workspace) then
-				local hasHighlight = obj:FindFirstChild("PowerBoxHighlight") ~= nil
-				local hasTag = findNameTag(obj) ~= nil
-				if isPowerBoxWired(obj) then
-					if hasHighlight or hasTag then refreshPowerBox(obj) end
-				elseif not hasHighlight or not hasTag then
-					setupPowerBox(obj)
-				end
-			elseif obj:IsA("Model") and isSpectatorGhost(obj) and obj:IsDescendantOf(Workspace) then
-				if not isLocalPlayerGhost(obj) then
-					local h = obj:FindFirstChild("SpectatorGhostHighlight")
-					local tag = findNameTag(obj)
-					if not h or not tag then
-						setupSpectatorGhost(obj)
-					end
-				end
-			elseif obj:IsA("Model") and isInsideFolder(obj, "Monsters") and obj:IsDescendantOf(Workspace) then
-				local mainCharacterColor = getCustomMonsterColor(obj.Name)
-				if mainCharacterColor then
-					addHighlight(obj, mainCharacterColor, Color3.fromRGB(0, 0, 0), "MainCharacterESPHighlight", 0.5)
-				end
-				local tag = findNameTag(obj)
-				if tag then
-					local text = tag:FindFirstChild("NameText")
-					if text and text:IsA("TextLabel") then
-						text.Text = getMonsterText(obj)
-						if mainCharacterColor then
-							text.TextColor3 = mainCharacterColor
-							text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-							text.TextStrokeTransparency = 0
-						end
-						tag.Size = UDim2.new(0, 360, 0, 68)
-						configureTextLabel(text)
-					end
-				end
-			elseif obj:IsA("Model") and isVeryRareItem(obj) and obj:IsDescendantOf(Workspace) then
-				addHighlight(obj, VeryRareItemColor, VeryRareItemOutlineColor, "VeryRareItemESPHighlight", 0.5)
-				local tag = findNameTag(obj)
-				if tag then
-					local text = tag:FindFirstChild("NameText")
-					if text and text:IsA("TextLabel") then
-						text.TextColor3 = VeryRareItemColor
-						text.TextStrokeColor3 = VeryRareItemOutlineColor
-						text.TextStrokeTransparency = 0
-					end
-				end
-			elseif obj:IsA("Model") and isIchorling(obj) and obj:IsDescendantOf(Workspace) then
-				local h = obj:FindFirstChild("IchorlingHighlight")
-				local tag = findNameTag(obj)
-				if not h or not tag then
-					setupIchorling(obj)
-				end
-			end
-		end
-	end
-end)
-
--- Só corrige Blott em textos do jogo. Razzle & Dazzle fica exclusivo dos TextLabel do ESP.
+-- Blott text fix (kept light)
 local function fixBlottText(object)
 	if not (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox")) then return end
 	local corrected = replaceBlott(object.Text)
 	if corrected ~= object.Text then object.Text = corrected end
-
 	if TextConnections[object] then return end
 	TextConnections[object] = object:GetPropertyChangedSignal("Text"):Connect(function()
 		local newText = replaceBlott(object.Text)
