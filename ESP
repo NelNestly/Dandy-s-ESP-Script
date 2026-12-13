@@ -22,6 +22,12 @@ local ProcessedSpectatorGhosts = setmetatable({}, { __mode = "k" })
 local TextConnections = {}
 
 local PumpkinColor = Color3.fromRGB(251, 151, 62)
+local SpecialMonsterFillColor = Color3.fromRGB(253, 78, 78)
+local SpecialMonsterOutlineColor = Color3.fromRGB(96, 253, 78)
+local ChristmasCollectibleColor = Color3.fromRGB(166, 44, 63)
+local ChristmasCollectibleOutlineColor = Color3.fromRGB(255, 255, 255)
+local BlueBobetteFillColor = Color3.fromRGB(78, 156, 252)
+local BlueBobetteOutlineColor = Color3.fromRGB(255, 255, 255)
 local PumpkinOutlineColor = Color3.fromRGB(0, 0, 0)
 local PumpkinTransparency = 0.5
 
@@ -82,6 +88,7 @@ local ICHOR_THRESHOLD = Vector3.new(6.218016147613525, 3.065999984741211, 3.0659
 local HighlightNames = {
 	PlayerHighlight = true,
 	MonstersHighlight = true,
+	OrnamentHighlight = true,
 	MainCharacterESPHighlight = true,
 	VeryRareItemESPHighlight = true,
 	GeneratorsHighlight = true,
@@ -100,7 +107,9 @@ local HighlightNames = {
 	PowerBoxHighlight = true,
 	BeakerHighlight = true,
 	SpectatorGhostHighlight = true,
-	FakeCapsuleHighlight = true
+	FakeCapsuleHighlight = true,
+	ChristmasCollectibleHighlight = true,
+	["HM-001-EX-01"] = true
 }
 
 local CurrentRoom
@@ -131,6 +140,15 @@ local function normalizeMonsterName(name)
 		name = name:gsub("^twisted", ""):gsub("^monster", ""):gsub("monster$", "")
 	until name == prev
 	return name
+end
+
+local function isSpecialHighlightTarget(model)
+	if not model or not model:IsA("Model") then return false end
+	if model.Name == "Ornament" then return true end
+
+	local name = normalizeMonsterName(model.Name)
+	return name == "bobette" or name == "ginger"
+		or name == "coal" or name == "rudie" or name == "bluebobette"
 end
 
 local function isSpecialMonster(name)
@@ -652,6 +670,10 @@ local function getMonsterRarity(model)
 	if not monsterData then return nil end
 
 	local wantedName = normalizeMonsterName(model.Name)
+	if wantedName == "bluebobette" then
+		MonsterRarityCache[wantedName] = "Dessa Experiment"
+		return "Dessa Experiment"
+	end
 	if wantedName == "dessa" or wantedName == "dioda" then
 		MonsterRarityCache[wantedName] = "Lethal"
 		return "Lethal"
@@ -678,6 +700,10 @@ local function getMonsterRarity(model)
 end
 
 local function getDisplayName(model)
+	if normalizeMonsterName(model.Name) == "bluebobette" then return "HM-001-EX-01" end
+	if model.Name == "OrnamentCollectibleItem" then return "Ornaments" end
+	if model.Name == "Christmas26Present" and isInsideFolder(model, "Christmas26Presents") then return "Christmas Gift" end
+	if model.Name == "Christmas26GiftTree" then return "Christmas Tree" end
 	if model.Name == "Beaker_Ambrosia" then return "Ichor Flask Ambrosia" end
 	if model.Name == "Beaker_IchorHalf" or model.Name == "Beaker_IchorLow" then return "Ichor Flask" end
 	if model.Name == "GigiHoard" then return "Gigi Hoard" end
@@ -723,7 +749,7 @@ local function getMonsterText(model)
 	local text = getDisplayName(model) .. getMonsterResearchText(model)
 	local rarity = getMonsterRarity(model)
 	if rarity then
-		text = text .. "\nRarity: " .. formatMonsterRarity(rarity)
+		text = text .. "\n" .. formatMonsterRarity(rarity)
 	end
 	return text
 end
@@ -806,6 +832,10 @@ local function getStrokeColor(text)
 	if billboard and billboard.Adornee then
 		local model = billboard.Adornee:FindFirstAncestorOfClass("Model")
 		if model then
+			if model.Name == "Christmas26GiftTree" or model.Name == "Christmas26Present"
+				or model.Name == "OrnamentCollectibleItem" or isSpecialHighlightTarget(model) then
+				return ChristmasCollectibleOutlineColor
+			end
 			if isBeaker(model) then return BeakerOutlineColor end
 			if model.Name == "GigiHoard" then return GigiHoardStrokeColor end
 			if model.Name == "StarPillowGroup" or model.Name == "StarPillowLocal" then return StarPillowOutlineColor end
@@ -846,6 +876,15 @@ local function configureTextLabel(text)
 	end
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
 	stroke.Color = getStrokeColor(text)
+	local billboardForStroke = text:FindFirstAncestorOfClass("BillboardGui")
+	local adorneeModel = billboardForStroke and billboardForStroke.Adornee
+		and billboardForStroke.Adornee:FindFirstAncestorOfClass("Model")
+	if adorneeModel and (adorneeModel.Name == "Christmas26GiftTree" or adorneeModel.Name == "Christmas26Present"
+		or adorneeModel.Name == "OrnamentCollectibleItem" or isSpecialHighlightTarget(adorneeModel)) then
+		stroke.Color = ChristmasCollectibleOutlineColor
+		text.TextStrokeColor3 = ChristmasCollectibleOutlineColor
+		text.TextStrokeTransparency = 0
+	end
 	stroke.LineJoinMode = Enum.LineJoinMode.Round
 	stroke.Thickness = 2.2
 	stroke.Transparency = 0
@@ -873,6 +912,10 @@ local function configureTextLabel(text)
 			text.TextStrokeTransparency = 0
 		elseif model and model:FindFirstChild("SpectatorGhostHighlight") then
 			text.TextStrokeColor3 = SpectatorGhostOutlineColor
+			text.TextStrokeTransparency = 0
+		elseif model and (model.Name == "Christmas26GiftTree" or model.Name == "Christmas26Present"
+			or model.Name == "OrnamentCollectibleItem" or isSpecialHighlightTarget(model)) then
+			text.TextStrokeColor3 = ChristmasCollectibleOutlineColor
 			text.TextStrokeTransparency = 0
 		elseif model and hasCustomMonsterColor(model.Name) then
 			text.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
@@ -1334,7 +1377,12 @@ local function createNameTag(model, color)
 		color = getGeneratorColor(model)
 	end
 
-	local adornee = getCenteredAdornee(model)
+	local adornee
+	if model.Name == "Christmas26GiftTree" then
+		local leaves = model:FindFirstChild("Leaves_01", true)
+		if leaves and leaves:IsA("BasePart") then adornee = leaves end
+	end
+	adornee = adornee or getCenteredAdornee(model)
 	if not adornee or (not adornee:IsA("BasePart") and not adornee:IsA("Attachment")) then return nil end
 
 	local tagName = getTagName(model)
@@ -1436,6 +1484,13 @@ local function createNameTag(model, color)
 	elseif isInsideFolder(model, "Generators") then
 		text.TextColor3 = getGeneratorColor(model)
 		text.TextStrokeColor3 = GeneratorOutlineColor
+		text.TextStrokeTransparency = 0
+	end
+
+	if model.Name == "Christmas26GiftTree" or model.Name == "Christmas26Present"
+		or model.Name == "OrnamentCollectibleItem" or isSpecialHighlightTarget(model) then
+		text.TextColor3 = ChristmasCollectibleColor
+		text.TextStrokeColor3 = ChristmasCollectibleOutlineColor
 		text.TextStrokeTransparency = 0
 	end
 
@@ -1624,8 +1679,24 @@ addHighlight = function(model, color, outlineColor, highlightName, fillTranspare
 
 	if isPowerBox(model) and isPowerBoxWired(model) then return end
 
-	local customMonsterColor = getCustomMonsterColor(model.Name)
-	if customMonsterColor and isInsideFolder(model, "Monsters") then
+	if model.Name == "OrnamentCollectibleItem" then
+		color = ChristmasCollectibleColor
+		outlineColor = ChristmasCollectibleOutlineColor
+		highlightName = "ChristmasCollectibleHighlight"
+		fillTransparency = 0.5
+	elseif normalizeMonsterName(model.Name) == "bluebobette" then
+		color = BlueBobetteFillColor
+		outlineColor = BlueBobetteOutlineColor
+		highlightName = "HM-001-EX-01"
+		fillTransparency = 0.5
+	elseif isSpecialHighlightTarget(model) then
+		color = ChristmasCollectibleColor
+		outlineColor = ChristmasCollectibleOutlineColor
+		highlightName = model.Name == "Ornament" and "OrnamentHighlight" or "MonstersHighlight"
+		fillTransparency = 0.5
+	else
+		local customMonsterColor = getCustomMonsterColor(model.Name)
+		if customMonsterColor and isInsideFolder(model, "Monsters") then
 		color = customMonsterColor
 		outlineColor = Color3.fromRGB(0, 0, 0)
 		highlightName = "MainCharacterESPHighlight"
@@ -1699,6 +1770,7 @@ addHighlight = function(model, color, outlineColor, highlightName, fillTranspare
 		highlightName = "PowerBoxHighlight"
 		fillTransparency = 0.5
 	end
+	end
 
 	for _, child in ipairs(model:GetChildren()) do
 		if child:IsA("Highlight") and child.Name ~= highlightName then
@@ -1738,6 +1810,90 @@ addHighlight = function(model, color, outlineColor, highlightName, fillTranspare
 
 	addNameTag(model, color)
 end
+
+
+local function setupChristmasCollectible(model, label)
+	if not model or not model:IsA("Model") or not model:IsDescendantOf(Workspace) then return end
+	addHighlight(
+		model,
+		ChristmasCollectibleColor,
+		ChristmasCollectibleOutlineColor,
+		"ChristmasCollectibleHighlight",
+		0.5
+	)
+	local tag = findNameTag(model)
+	if tag then
+		if model.Name == "Christmas26GiftTree" then
+			local leaves = model:FindFirstChild("Leaves_01", true)
+			if leaves and leaves:IsA("BasePart") then
+				tag.Adornee = leaves
+				tag.Parent = leaves
+			end
+		end
+		local text = tag:FindFirstChild("NameText")
+		if text and text:IsA("TextLabel") then
+			text.Text = label
+			text.TextColor3 = ChristmasCollectibleColor
+			text.TextStrokeColor3 = ChristmasCollectibleOutlineColor
+			text.TextStrokeTransparency = 0
+			configureTextLabel(text)
+		end
+	end
+end
+
+local function processChristmasObject(object)
+	if not object or not object:IsA("Model") then return end
+	if normalizeMonsterName(object.Name) == "bluebobette" then
+		addHighlight(object, BlueBobetteFillColor, BlueBobetteOutlineColor, "HM-001-EX-01", 0.5)
+	elseif object.Name == "OrnamentCollectibleItem" then
+		setupChristmasCollectible(object, "Ornaments")
+	elseif object.Name == "Christmas26GiftTree" then
+		setupChristmasCollectible(object, "Christmas Tree")
+	elseif object.Name == "Christmas26Present" and isInsideFolder(object, "Christmas26Presents") then
+		setupChristmasCollectible(object, "Christmas Gift")
+	end
+end
+
+local function scanChristmasObjects(root)
+	if not root then return end
+	if root:IsA("Model") then processChristmasObject(root) end
+	for _, object in ipairs(root:GetDescendants()) do
+		if object:IsA("Model") then processChristmasObject(object) end
+	end
+end
+
+
+local function setupSpecialHighlightTargets(root)
+	for _, object in ipairs(root:GetDescendants()) do
+		if object:IsA("Model") and isSpecialHighlightTarget(object) then
+			addHighlight(
+				object,
+				ChristmasCollectibleColor,
+				ChristmasCollectibleOutlineColor,
+				object.Name == "Ornament" and "OrnamentHighlight" or (normalizeMonsterName(object.Name) == "bluebobette" and "HM-001-EX-01" or "MonstersHighlight"),
+				0.5
+			)
+		end
+	end
+end
+
+setupSpecialHighlightTargets(Workspace)
+
+Workspace.DescendantAdded:Connect(function(object)
+	if object:IsA("Model") and isSpecialHighlightTarget(object) then
+		task.defer(function()
+			if object:IsDescendantOf(Workspace) then
+				addHighlight(
+					object,
+					ChristmasCollectibleColor,
+					ChristmasCollectibleOutlineColor,
+					object.Name == "Ornament" and "OrnamentHighlight" or (normalizeMonsterName(object.Name) == "bluebobette" and "HM-001-EX-01" or "MonstersHighlight"),
+					0.5
+				)
+			end
+		end)
+	end
+end)
 
 local function setupGigiHoard(model)
 	if not model or not model:IsA("Model") or model.Name ~= "GigiHoard" then return end
@@ -2106,7 +2262,12 @@ local function setupDecoyModel(model)
 	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 	highlight.Enabled = ESPEnabled
 
-	local adornee = getCenteredAdornee(model)
+	local adornee
+	if model.Name == "Christmas26GiftTree" then
+		local leaves = model:FindFirstChild("Leaves_01", true)
+		if leaves and leaves:IsA("BasePart") then adornee = leaves end
+	end
+	adornee = adornee or getCenteredAdornee(model)
 	if not adornee then
 		adornee = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	end
@@ -2993,7 +3154,13 @@ local function setupFolder(folder)
 			return
 		end
 		if folder.Name == "Monsters" and isSpecialMonster(model.Name) then
-			addHighlight(model, PumpkinColor, PumpkinOutlineColor, "PumpkinHighlight", PumpkinTransparency)
+			addHighlight(
+				model,
+				SpecialMonsterFillColor,
+				SpecialMonsterOutlineColor,
+				"PumpkinHighlight",
+				0.5
+			)
 			return
 		end
 		if folder.Name == "Generators" or folder.Name == "TrickOrTreatDoors" then
@@ -3086,6 +3253,7 @@ for _, obj in ipairs(Workspace:GetDescendants()) do
 end
 
 scanCurrentRoom()
+scanChristmasObjects(Workspace)
 
 Workspace.ChildAdded:Connect(function(child)
 	if child.Name == "CurrentRoom" then
@@ -3111,6 +3279,16 @@ Workspace.ChildAdded:Connect(function(child)
 end)
 
 Workspace.DescendantAdded:Connect(function(object)
+	if object:IsA("Folder") and object.Name == "Christmas26Presents" then
+		task.defer(function()
+			if object:IsDescendantOf(Workspace) then scanChristmasObjects(object) end
+		end)
+	elseif object:IsA("Model") then
+		task.defer(function()
+			if object:IsDescendantOf(Workspace) then processChristmasObject(object) end
+		end)
+	end
+
 	if isFakeCapsule(object) then
 		task.defer(function() setupFakeCapsule(object) end)
 	elseif isSproutTendril(object) then
@@ -3201,9 +3379,12 @@ end)
 
 task.spawn(function()
 	while true do
-		task.wait(2)
+		task.wait(10)
 		if not ESPEnabled then continue end
+		local processedCount = 0
 		for _, obj in ipairs(Workspace:GetDescendants()) do
+			processedCount += 1
+			if processedCount % 100 == 0 then task.wait() end
 			if obj:IsA("Model") and obj.Name == "StarPillowGroup" and obj:IsDescendantOf(Workspace) then
 				local h = obj:FindFirstChild("StarPillowHighlight")
 				if not h then
