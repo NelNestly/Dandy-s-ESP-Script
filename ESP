@@ -4,6 +4,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
+local ORNAMENT_PLACE_ID = 16552821455
 
 local ESPEnabled = true
 local NameTagData = {}
@@ -1528,6 +1529,7 @@ end
 
 addHighlight = function(model, color, outlineColor, highlightName, fillTransparency)
 	if not model or not model:IsA("Model") then return end
+	if model.Name == "OrnamentCollectibleItem" and game.PlaceId ~= ORNAMENT_PLACE_ID then return end
 
 	if isFakeCapsule(model) then
 		setupFakeCapsule(model)
@@ -1687,6 +1689,7 @@ end
 
 local function setupChristmasCollectible(model, label)
 	if not model or not model:IsA("Model") or not model:IsDescendantOf(Workspace) then return end
+	if model.Name == "OrnamentCollectibleItem" and game.PlaceId ~= ORNAMENT_PLACE_ID then return end
 	addHighlight(model, ChristmasCollectibleColor, ChristmasCollectibleOutlineColor, "ChristmasCollectibleHighlight", 0.5)
 	local tag = findNameTag(model)
 	if tag then
@@ -1743,23 +1746,6 @@ local function setupSpecialHighlightTargets(root)
 	end
 end
 
-setupSpecialHighlightTargets(Workspace)
-
-Workspace.DescendantAdded:Connect(function(object)
-	if object:IsA("Model") and isSpecialHighlightTarget(object) then
-		task.defer(function()
-			if object:IsDescendantOf(Workspace) then
-				addHighlight(
-					object,
-					ChristmasCollectibleColor,
-					ChristmasCollectibleOutlineColor,
-					object.Name == "Ornament" and "OrnamentHighlight" or (normalizeMonsterName(object.Name) == "bluebobette" and "HM-001-EX-01" or "MonstersHighlight"),
-					0.5
-				)
-			end
-		end)
-	end
-end)
 
 local function setupGigiHoard(model)
 	if not model or not model:IsA("Model") or model.Name ~= "GigiHoard" then return end
@@ -3045,10 +3031,22 @@ for _, obj in ipairs(Workspace:GetDescendants()) do
 	elseif obj:IsA("Model") and obj.Name == "StarPillow" and isInsideFolder(obj, "StarPillows") then
 		clearOldStarPillow(obj)
 	end
+
+	if obj:IsA("Model") then
+		if isSpecialHighlightTarget(obj) then
+			addHighlight(
+				obj,
+				ChristmasCollectibleColor,
+				ChristmasCollectibleOutlineColor,
+				obj.Name == "Ornament" and "OrnamentHighlight" or (normalizeMonsterName(obj.Name) == "bluebobette" and "HM-001-EX-01" or "MonstersHighlight"),
+				0.5
+			)
+		end
+		processChristmasObject(obj)
+	end
 end
 
 scanCurrentRoom()
-scanChristmasObjects(Workspace)
 
 Workspace.ChildAdded:Connect(function(child)
 	if child.Name == "CurrentRoom" then
@@ -3081,7 +3079,17 @@ Workspace.DescendantAdded:Connect(function(object)
 		end)
 	elseif object:IsA("Model") then
 		task.defer(function()
-			if object:IsDescendantOf(Workspace) then processChristmasObject(object) end
+			if not object:IsDescendantOf(Workspace) then return end
+			if isSpecialHighlightTarget(object) then
+				addHighlight(
+					object,
+					ChristmasCollectibleColor,
+					ChristmasCollectibleOutlineColor,
+					object.Name == "Ornament" and "OrnamentHighlight" or (normalizeMonsterName(object.Name) == "bluebobette" and "HM-001-EX-01" or "MonstersHighlight"),
+					0.5
+				)
+			end
+			processChristmasObject(object)
 		end)
 	end
 
