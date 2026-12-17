@@ -3193,9 +3193,7 @@ end
 
 for _, obj in ipairs(game:GetDescendants()) do fixBlottText(obj) end
 game.DescendantAdded:Connect(function(object)
-	task.defer(function()
-		if not object:IsDescendantOf(game) then return end
+	if object:IsDescendantOf(game) then
 		fixBlottText(object)
-		for _, d in ipairs(object:GetDescendants()) do fixBlottText(d) end
-	end)
+	end
 end)
