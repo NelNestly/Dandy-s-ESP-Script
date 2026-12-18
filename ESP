@@ -8,6 +8,7 @@ local ORNAMENT_PLACE_ID = 16552821455
 
 local ESPEnabled = true
 local NameTagData = {}
+local ResearchRefreshers = {}
 local ProcessedFolders = {}
 local PlayerConnections = {}
 local ProcessedResearchCapsules = {}
@@ -20,7 +21,7 @@ local ProcessedDualGen = {}
 local ProcessedRazzleVine = {}
 local ProcessedIchorling = {}
 local ProcessedSpectatorGhosts = setmetatable({}, { __mode = "k" })
-local TextConnections = {}
+local TextConnections = setmetatable({}, { __mode = "k" })
 local ProcessedFakeCapsules = setmetatable({}, { __mode = "k" })
 local ProcessedBeakers = setmetatable({}, { __mode = "k" })
 local ProcessedSproutTendril = setmetatable({}, { __mode = "k" })
@@ -146,16 +147,22 @@ local function formatRazzleDazzle(value)
 	return value
 end
 
+-- Memoized: called very often per model, result depends only on the input string.
+local NormCache = {}
 local function normalizeMonsterName(name)
-	name = replaceBlott(tostring(name or "")):lower()
-	name = name:gsub("^%s+", ""):gsub("%s+$", "")
-	name = name:gsub("[%s_%-&]", "")
+	local key = tostring(name or "")
+	local cached = NormCache[key]
+	if cached then return cached end
+	local n = replaceBlott(key):lower()
+	n = n:gsub("^%s+", ""):gsub("%s+$", "")
+	n = n:gsub("[%s_%-&]", "")
 	local prev
 	repeat
-		prev = name
-		name = name:gsub("^twisted", ""):gsub("^monster", ""):gsub("monster$", "")
-	until name == prev
-	return name
+		prev = n
+		n = n:gsub("^twisted", ""):gsub("^monster", ""):gsub("monster$", "")
+	until n == prev
+	NormCache[key] = n
+	return n
 end
 
 local function isSpecialHighlightTarget(model)
@@ -319,6 +326,8 @@ local function getItemModuleRarity(itemName)
 			end
 		end
 	end
+	-- cache the miss so we never rescan/require again for this item
+	ItemModuleRarityCache[itemName] = false
 	return nil
 end
 
@@ -367,19 +376,6 @@ local function isMedicalItem(model)
 	return model and model:IsA("Model")
 		and (model.Name == "Bandage" or model.Name == "HealthKit")
 		and isInsideFolder(model, "Items")
-end
-
-local function isMachineOccupied(model)
-	local stats = model:FindFirstChild("Stats")
-	if not stats then return false end
-	for i = 1, 6 do
-		local name = (i == 1) and "ActivePlayer" or ("ActivePlayer" .. i)
-		local active = stats:FindFirstChild(name)
-		if active and active:IsA("ObjectValue") and active.Value then
-			return true
-		end
-	end
-	return false
 end
 
 local function isBrushaDebuffed(model)
@@ -469,7 +465,10 @@ local function getMachineText(model, machineType)
 			if activePlayer and activePlayer:IsA("ObjectValue") and activePlayer.Value then
 				local val = activePlayer.Value
 				if typeof(val) == "Instance" then
-					if val:IsA("Player") then
+					if val == LocalPlayer or val == LocalPlayer.Character
+						or val.Name == LocalPlayer.Name or val.Name == LocalPlayer.DisplayName then
+						table.insert(names, "You")
+					elseif val:IsA("Player") then
 						table.insert(names, val.DisplayName or val.Name)
 					else
 						table.insert(names, val.Name)
@@ -504,6 +503,7 @@ end
 
 local function removeNameTag(model)
 	if not model then return end
+	ResearchRefreshers[model] = nil
 	local data = NameTagData[model]
 	if data then
 		if data.connections then
@@ -565,22 +565,84 @@ local function getStarPillowLocalAdornee(localModel)
 	return localModel.PrimaryPart or localModel:FindFirstChildWhichIsA("BasePart", true)
 end
 
+-- Central Research monitor: one index + one listener per value. Any change (value
+-- changed / value created / folder replaced) refreshes every registered tag at once.
+local ResearchIndex = {}
+local ResearchConns = {}
+local ResearchFolderHooked = nil
+local researchNotifyQueued = false
+
+local function notifyResearchChanged()
+	if researchNotifyQueued then return end
+	researchNotifyQueued = true
+	task.defer(function()
+		researchNotifyQueued = false
+		for model, refresh in pairs(ResearchRefreshers) do
+			if model.Parent then
+				pcall(refresh)
+			else
+				ResearchRefreshers[model] = nil
+			end
+		end
+	end)
+end
+
+local function clearResearchHooks()
+	for _, c in ipairs(ResearchConns) do c:Disconnect() end
+	table.clear(ResearchConns)
+	table.clear(ResearchIndex)
+end
+
+local function indexResearchValue(v)
+	if not (v:IsA("NumberValue") or v:IsA("IntValue")) then return end
+	local k = normalizeMonsterName(v.Name)
+	if not ResearchIndex[k] then ResearchIndex[k] = v end
+	table.insert(ResearchConns, v:GetPropertyChangedSignal("Value"):Connect(notifyResearchChanged))
+	notifyResearchChanged()
+end
+
+local function hookResearchFolder(folder)
+	if ResearchFolderHooked == folder then return end
+	clearResearchHooks()
+	ResearchFolderHooked = folder
+	for _, v in ipairs(folder:GetDescendants()) do indexResearchValue(v) end
+	table.insert(ResearchConns, folder.DescendantAdded:Connect(indexResearchValue))
+	table.insert(ResearchConns, folder.DescendantRemoving:Connect(function(v)
+		for k, val in pairs(ResearchIndex) do
+			if val == v then ResearchIndex[k] = nil end
+		end
+		notifyResearchChanged()
+	end))
+	table.insert(ResearchConns, folder.AncestryChanged:Connect(function()
+		if not folder:IsDescendantOf(game) then
+			clearResearchHooks()
+			ResearchFolderHooked = nil
+			notifyResearchChanged()
+		end
+	end))
+end
+
+local function tryHookResearch()
+	local playerData = ReplicatedStorage:FindFirstChild("PlayerData")
+	local playerFolder = playerData and playerData:FindFirstChild(tostring(LocalPlayer.UserId))
+	local researchFolder = playerFolder and playerFolder:FindFirstChild("Research")
+	if researchFolder then hookResearchFolder(researchFolder) end
+	return researchFolder ~= nil
+end
+
 local function getResearchValueByMonsterName(monsterName)
 	if not monsterName then return nil end
-	local playerData = ReplicatedStorage:FindFirstChild("PlayerData")
-	if not playerData then return nil end
-	local playerFolder = playerData:FindFirstChild(tostring(LocalPlayer.UserId))
-	if not playerFolder then return nil end
-	local researchFolder = playerFolder:FindFirstChild("Research")
-	if not researchFolder then return nil end
-	local wantedName = normalizeMonsterName(monsterName)
-	for _, valueObject in ipairs(researchFolder:GetDescendants()) do
-		if (valueObject:IsA("NumberValue") or valueObject:IsA("IntValue")) and normalizeMonsterName(valueObject.Name) == wantedName then
-			return valueObject
-		end
-	end
-	return nil
+	if not ResearchFolderHooked then tryHookResearch() end
+	return ResearchIndex[normalizeMonsterName(monsterName)]
 end
+
+tryHookResearch()
+ReplicatedStorage.DescendantAdded:Connect(function(obj)
+	local n = obj.Name
+	if n == "Research" or n == "PlayerData" or n == tostring(LocalPlayer.UserId) then
+		task.defer(tryHookResearch)
+	end
+end)
 
 local function getMonsterResearchValue(model)
 	if not model or not isInsideFolder(model, "Monsters") then return nil end
@@ -589,10 +651,7 @@ end
 
 local function getMonsterResearchText(model)
 	local researchValue = getMonsterResearchValue(model)
-	if researchValue then
-		return " | Research: " .. tostring(researchValue.Value)
-	end
-	return " | Research: 0"
+	return " | Research: " .. tostring(researchValue and researchValue.Value or 0) .. "%"
 end
 
 local MonsterRarityCache = {}
@@ -679,13 +738,37 @@ local function formatMonsterRarity(rarity)
 	return value
 end
 
+-- ChasingValue (ObjectValue inside the monster): empty -> Nobody, local player -> You, else its name
+local function getChasingName(model)
+	local cv = model:FindFirstChild("ChasingValue", true)
+	if not cv or not cv:IsA("ObjectValue") then return "Nobody" end
+	local target = cv.Value
+	if typeof(target) ~= "Instance" then return "Nobody" end
+	local char = LocalPlayer.Character
+	if target == LocalPlayer or (char and (target == char or target:IsDescendantOf(char))) then
+		return "You"
+	end
+	local player
+	if target:IsA("Player") then
+		player = target
+	else
+		local m = target:IsA("Model") and target or target:FindFirstAncestorOfClass("Model")
+		player = m and Players:GetPlayerFromCharacter(m)
+	end
+	if player == LocalPlayer then return "You" end
+	if target.Name == LocalPlayer.Name or target.Name == LocalPlayer.DisplayName then return "You" end
+	return target.Name
+end
+
 local function getMonsterText(model)
-	local text = getDisplayName(model) .. getMonsterResearchText(model)
+	local chasing = getChasingName(model)
+	local line1 = getDisplayName(model) .. getMonsterResearchText(model)
+	local line2 = "Chasing: " .. chasing
 	local rarity = getMonsterRarity(model)
 	if rarity then
-		text = text .. "\n" .. formatMonsterRarity(rarity)
+		line2 = "(" .. formatMonsterRarity(rarity) .. ") | " .. line2
 	end
-	return text
+	return line1 .. "\n" .. line2
 end
 
 local function getPromptAdornee(model)
@@ -1370,6 +1453,13 @@ local function createNameTag(model, color)
 		text.TextStrokeTransparency = 0
 	end
 
+	-- BlueBobette: text must match its highlight (blue fill, white outline)
+	if normalizeMonsterName(model.Name) == "bluebobette" then
+		text.TextColor3 = BlueBobetteFillColor
+		text.TextStrokeColor3 = BlueBobetteOutlineColor
+		text.TextStrokeTransparency = 0
+	end
+
 	local debuffed = isBrushaDebuffed(model)
 	text.RichText = debuffed
 	if debuffed then
@@ -1441,6 +1531,34 @@ local function addNameTag(model, color)
 	if not data then
 		data = { color = color, connections = {}, refreshQueued = false }
 		NameTagData[model] = data
+
+		if isInsideFolder(model, "Monsters") then
+			local function refreshMonsterText()
+				if NameTagData[model] ~= data or not model.Parent then return end
+				local tag = findNameTag(model)
+				local label = tag and tag:FindFirstChild("NameText")
+				if label and label:IsA("TextLabel") then
+					local newText = formatRazzleDazzle(replaceBlott(getMonsterText(model)))
+					if label.Text ~= newText then label.Text = newText end
+				end
+			end
+			ResearchRefreshers[model] = refreshMonsterText
+
+			local watchedChasing
+			local function watchChasing()
+				local cv = model:FindFirstChild("ChasingValue", true)
+				if cv and cv:IsA("ObjectValue") and cv ~= watchedChasing then
+					watchedChasing = cv
+					table.insert(data.connections, cv:GetPropertyChangedSignal("Value"):Connect(refreshMonsterText))
+					refreshMonsterText()
+				end
+			end
+			watchChasing()
+
+			table.insert(data.connections, model.DescendantAdded:Connect(function(obj)
+				if obj.Name == "ChasingValue" then task.defer(watchChasing) end
+			end))
+		end
 
 		local function queueRefresh()
 			if data.refreshQueued then return end
@@ -2538,12 +2656,12 @@ local function setupResearchCapsule(model)
 				if monsterName then
 					local display = formatRazzleDazzle(monsterName)
 					if display:match("^Twisted%s+") then
-						text.Text = "Research Capsule | Research: " .. tostring(researchAmount) .. "\n(" .. display .. ")"
+						text.Text = "Research Capsule | Research: " .. tostring(researchAmount) .. "%\n(" .. display .. ")"
 					else
-						text.Text = "Research Capsule | Research: " .. tostring(researchAmount) .. "\n(Twisted " .. display .. ")"
+						text.Text = "Research Capsule | Research: " .. tostring(researchAmount) .. "%\n(Twisted " .. display .. ")"
 					end
 				else
-					text.Text = "Research Capsule | Research: 0\n(Twisted Unknown)"
+					text.Text = "Research Capsule | Research: 0%\n(Twisted Unknown)"
 				end
 				text.BackgroundTransparency = 1
 				text.Size = UDim2.new(1, 0, 1, 0)
@@ -2609,6 +2727,7 @@ local function setupResearchCapsule(model)
 			task.defer(watchMonsterValue)
 		end
 	end))
+	ResearchRefreshers[model] = queueResearchUpdate
 	watchMonsterValue()
 end
 
@@ -3083,9 +3202,14 @@ Workspace.DescendantAdded:Connect(function(object)
 			if object:IsDescendantOf(Workspace) then scanChristmasObjects(object) end
 		end)
 	elseif object:IsA("Model") then
-		task.defer(function()
-			if object:IsDescendantOf(Workspace) then processChristmasObject(object) end
-		end)
+		-- cheap name prefilter: don't schedule a task for every model in the game
+		local n = object.Name
+		if n == "OrnamentCollectibleItem" or n == "Christmas26GiftTree" or n == "Christmas26Present"
+			or normalizeMonsterName(n) == "bluebobette" then
+			task.defer(function()
+				if object:IsDescendantOf(Workspace) then processChristmasObject(object) end
+			end)
+		end
 	end
 
 	if isFakeCapsule(object) then
@@ -3176,27 +3300,23 @@ Workspace.DescendantAdded:Connect(function(object)
 	end
 end)
 
--- Blott text fix (kept light)
+-- Blott text fix (scoped to PlayerGui, only touches text that actually contains "blott")
+local function hasBlott(s)
+	return s:lower():find("blott", 1, true) ~= nil
+end
+
 local function fixBlottText(object)
 	if not (object:IsA("TextLabel") or object:IsA("TextButton") or object:IsA("TextBox")) then return end
-	local corrected = replaceBlott(object.Text)
-	if corrected ~= object.Text then object.Text = corrected end
+	if object.Name == "NameText" then return end
+	local text = object.Text
+	if hasBlott(text) then object.Text = replaceBlott(text) end
 	if TextConnections[object] then return end
 	TextConnections[object] = object:GetPropertyChangedSignal("Text"):Connect(function()
-		local newText = replaceBlott(object.Text)
-		if newText ~= object.Text then object.Text = newText end
-	end)
-	object.AncestryChanged:Connect(function()
-		if not object:IsDescendantOf(game) then
-			local c = TextConnections[object]
-			if c then c:Disconnect(); TextConnections[object] = nil end
-		end
+		local t = object.Text
+		if hasBlott(t) then object.Text = replaceBlott(t) end
 	end)
 end
 
-for _, obj in ipairs(game:GetDescendants()) do fixBlottText(obj) end
-game.DescendantAdded:Connect(function(object)
-	if object:IsDescendantOf(game) then
-		fixBlottText(object)
-	end
-end)
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+for _, obj in ipairs(PlayerGui:GetDescendants()) do fixBlottText(obj) end
+PlayerGui.DescendantAdded:Connect(fixBlottText)
