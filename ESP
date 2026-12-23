@@ -167,7 +167,7 @@ end
 
 local function isSpecialHighlightTarget(model)
 	if not model or not model:IsA("Model") then return false end
-	if model.Name == "Ornament" then return true end
+	if model.Name == "Ornament" or model.Name == "ChristmasToken" then return true end
 	local name = normalizeMonsterName(model.Name)
 	return name == "bobette" or name == "ginger"
 		or name == "coal" or name == "rudie" or name == "bluebobette"
@@ -467,7 +467,7 @@ local function getMachineText(model, machineType)
 				if typeof(val) == "Instance" then
 					if val == LocalPlayer or val == LocalPlayer.Character
 						or val.Name == LocalPlayer.Name or val.Name == LocalPlayer.DisplayName then
-						table.insert(names, "You")
+						table.insert(names, "You!")
 					elseif val:IsA("Player") then
 						table.insert(names, val.DisplayName or val.Name)
 					else
@@ -703,6 +703,7 @@ end
 
 local function getDisplayName(model)
 	if normalizeMonsterName(model.Name) == "bluebobette" then return "HM-001-EX-01" end
+	if model.Name == "ChristmasToken" then return "Christmas Token" end
 	if model.Name == "OrnamentCollectibleItem" then return "Ornaments" end
 	if model.Name == "Christmas26Present" and isInsideFolder(model, "Christmas26Presents") then return "Christmas Gift" end
 	if model.Name == "Christmas26GiftTree" then return "Christmas Tree" end
@@ -746,7 +747,7 @@ local function getChasingName(model)
 	if typeof(target) ~= "Instance" then return "Nobody" end
 	local char = LocalPlayer.Character
 	if target == LocalPlayer or (char and (target == char or target:IsDescendantOf(char))) then
-		return "You"
+		return "You!"
 	end
 	local player
 	if target:IsA("Player") then
@@ -755,8 +756,8 @@ local function getChasingName(model)
 		local m = target:IsA("Model") and target or target:FindFirstAncestorOfClass("Model")
 		player = m and Players:GetPlayerFromCharacter(m)
 	end
-	if player == LocalPlayer then return "You" end
-	if target.Name == LocalPlayer.Name or target.Name == LocalPlayer.DisplayName then return "You" end
+	if player == LocalPlayer then return "You!" end
+	if target.Name == LocalPlayer.Name or target.Name == LocalPlayer.DisplayName then return "You!" end
 	return target.Name
 end
 
@@ -929,6 +930,11 @@ local function configureTextLabel(text)
 	end
 	if findBrushaDebuffedModel(text) then
 		text.TextStrokeColor3 = BrushaDebuffOutlineColor
+		text.TextStrokeTransparency = 0
+	end
+	if text:FindFirstAncestor("ChristmasToken") then
+		stroke.Color = ChristmasCollectibleOutlineColor
+		text.TextStrokeColor3 = ChristmasCollectibleOutlineColor
 		text.TextStrokeTransparency = 0
 	end
 end
