@@ -126,6 +126,7 @@ local HighlightNames = {
 	SpectatorGhostHighlight = true,
 	FakeCapsuleHighlight = true,
 	ChristmasCollectibleHighlight = true,
+	CoalSatchelHighlight = true,
 	["HM-001-EX-01"] = true
 }
 
@@ -261,6 +262,15 @@ local BeakerNames = {
 
 local function isBeaker(model)
 	return model and model:IsA("Model") and BeakerNames[model.Name] == true
+end
+
+-- Workspace > CurrentRoom > <any Model> > CoalSatchel
+local function isCoalSatchel(model)
+	if not model or model.Name ~= "CoalSatchel" or not model:IsA("Model") then return false end
+	local room = model.Parent
+	if not room or not room:IsA("Model") then return false end
+	local currentRoom = room.Parent
+	return currentRoom ~= nil and currentRoom.Name == "CurrentRoom" and currentRoom.Parent == Workspace
 end
 
 local function isPowerBox(model)
@@ -704,6 +714,7 @@ end
 local function getDisplayName(model)
 	if normalizeMonsterName(model.Name) == "bluebobette" then return "HM-001-EX-01" end
 	if model.Name == "ChristmasToken" then return "Christmas Token" end
+	if isCoalSatchel(model) then return "Coal's Satchel" end
 	if model.Name == "OrnamentCollectibleItem" then return "Ornaments" end
 	if model.Name == "Christmas26Present" and isInsideFolder(model, "Christmas26Presents") then return "Christmas Gift" end
 	if model.Name == "Christmas26GiftTree" then return "Christmas Tree" end
@@ -930,6 +941,11 @@ local function configureTextLabel(text)
 	end
 	if findBrushaDebuffedModel(text) then
 		text.TextStrokeColor3 = BrushaDebuffOutlineColor
+		text.TextStrokeTransparency = 0
+	end
+	if isCoalSatchel(text:FindFirstAncestor("CoalSatchel")) then
+		stroke.Color = IchorlingOutlineColor
+		text.TextStrokeColor3 = IchorlingOutlineColor
 		text.TextStrokeTransparency = 0
 	end
 	if text:FindFirstAncestor("ChristmasToken") then
@@ -1459,6 +1475,12 @@ local function createNameTag(model, color)
 		text.TextStrokeTransparency = 0
 	end
 
+	if isCoalSatchel(model) then
+		text.TextColor3 = IchorlingColor
+		text.TextStrokeColor3 = IchorlingOutlineColor
+		text.TextStrokeTransparency = 0
+	end
+
 	-- BlueBobette: text must match its highlight (blue fill, white outline)
 	if normalizeMonsterName(model.Name) == "bluebobette" then
 		text.TextColor3 = BlueBobetteFillColor
@@ -1679,7 +1701,12 @@ addHighlight = function(model, color, outlineColor, highlightName, fillTranspare
 
 	if isPowerBox(model) and isPowerBoxWired(model) then return end
 
-	if model.Name == "OrnamentCollectibleItem" then
+	if isCoalSatchel(model) then
+		color = IchorlingColor
+		outlineColor = IchorlingOutlineColor
+		highlightName = "CoalSatchelHighlight"
+		fillTransparency = 0.5
+	elseif model.Name == "OrnamentCollectibleItem" then
 		color = ChristmasCollectibleColor
 		outlineColor = ChristmasCollectibleOutlineColor
 		highlightName = "ChristmasCollectibleHighlight"
@@ -2131,6 +2158,24 @@ local function setupBeaker(model)
 		local h = model:FindFirstChild("BeakerHighlight")
 		if h then h:Destroy() end
 	end))
+end
+
+local ProcessedCoalSatchels = setmetatable({}, { __mode = "k" })
+
+local function setupCoalSatchel(model)
+	if not isCoalSatchel(model) then return end
+	addHighlight(model, IchorlingColor, IchorlingOutlineColor, "CoalSatchelHighlight", 0.5)
+	if ProcessedCoalSatchels[model] then return end
+	local connection
+	connection = model.AncestryChanged:Connect(function()
+		if isCoalSatchel(model) then return end
+		connection:Disconnect()
+		ProcessedCoalSatchels[model] = nil
+		removeNameTag(model)
+		local h = model:FindFirstChild("CoalSatchelHighlight")
+		if h then h:Destroy() end
+	end)
+	ProcessedCoalSatchels[model] = connection
 end
 
 local function setupSproutTendril(model)
@@ -3152,6 +3197,8 @@ for _, obj in ipairs(Workspace:GetDescendants()) do
 		setupBeaker(obj)
 	elseif isPowerBox(obj) then
 		setupPowerBox(obj)
+	elseif isCoalSatchel(obj) then
+		setupCoalSatchel(obj)
 	elseif obj:IsA("Folder") and obj.Name == "Decoys" then
 		setupDecoysFolder(obj)
 	elseif obj:IsA("Model") and isInsideFolder(obj, "Decoys") then
@@ -3226,6 +3273,8 @@ Workspace.DescendantAdded:Connect(function(object)
 		task.defer(setupBeaker, object)
 	elseif isPowerBox(object) then
 		task.defer(setupPowerBox, object)
+	elseif isCoalSatchel(object) then
+		task.defer(setupCoalSatchel, object)
 	elseif object:IsA("Folder") and object.Name == "Decoys" then
 		task.defer(setupDecoysFolder, object)
 	elseif object:IsA("Model") and isInsideFolder(object, "Decoys") then
